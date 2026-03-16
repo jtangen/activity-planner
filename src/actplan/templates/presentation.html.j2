@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ page.activity_title }}</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #000;
+    color: #fff;
+    font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+    user-select: none;
+    cursor: default;
+  }
+  #app {
+    width: 100%; height: 100%;
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column;
+    padding: 40px;
+    transition: opacity 0.35s ease-in-out;
+  }
+  .label {
+    font-size: 18px; letter-spacing: 6px; font-weight: 700;
+    text-transform: uppercase; color: #962A8B;
+  }
+  .mega {
+    font-size: 64px; font-weight: 900; text-align: center;
+    line-height: 1.1; max-width: 1000px;
+  }
+  .mega-scenario {
+    font-size: 44px; font-weight: 700; text-align: left;
+    line-height: 1.25; max-width: 900px;
+  }
+  .divider {
+    width: 60px; height: 3px; background: #51247A; margin: 16px 0;
+  }
+  .instructions {
+    font-size: 28px; color: #FBB800; font-weight: 600;
+    text-align: center; max-width: 850px; line-height: 1.35;
+  }
+
+  /* Layout: text + image side by side */
+  .split-layout {
+    display: flex; align-items: center; justify-content: center;
+    gap: 50px; width: 100%; max-width: 1200px;
+  }
+  .split-text { flex: 1; min-width: 0; }
+  .split-image {
+    flex: 0 0 400px; height: 400px;
+    border-radius: 16px; overflow: hidden;
+    border: 2px solid rgba(81,36,122,0.4);
+    box-shadow: 0 0 60px rgba(81,36,122,0.25);
+  }
+  .split-image img {
+    width: 100%; height: 100%;
+    object-fit: cover; display: block;
+  }
+
+  /* Layout: image as hero above text */
+  .hero-image {
+    width: 100%; max-width: 700px; max-height: 320px;
+    border-radius: 16px; overflow: hidden;
+    margin-bottom: 24px;
+    border: 2px solid rgba(81,36,122,0.4);
+    box-shadow: 0 0 60px rgba(81,36,122,0.25);
+  }
+  .hero-image img {
+    width: 100%; height: 100%;
+    object-fit: cover; display: block;
+  }
+
+  .phase-bar {
+    display: flex; gap: 8px; margin-bottom: 20px;
+  }
+  .phase-pip {
+    width: 50px; height: 5px; border-radius: 3px;
+    background: rgba(255,255,255,0.15);
+    transition: background 0.3s;
+  }
+  .phase-pip.active { background: #51247A; }
+  .stage-indicator {
+    position: fixed; top: 24px; left: 30px;
+    color: #962A8B; font-size: 14px;
+    font-weight: 700; letter-spacing: 3px;
+  }
+  .nav-btn {
+    position: fixed; bottom: 30px; right: 30px;
+    background: rgba(81,36,122,0.25);
+    border: 1px solid #51247A;
+    color: #D7D1CC; padding: 12px 28px;
+    border-radius: 8px; font-size: 16px;
+    font-weight: 700; cursor: pointer;
+    letter-spacing: 2px; font-family: inherit;
+    transition: all 0.2s;
+  }
+  .nav-btn:hover { background: #51247A; color: #fff; }
+  .hint {
+    font-size: 15px; color: rgba(255,255,255,0.2);
+    letter-spacing: 2px; margin-top: 50px;
+  }
+  #qr-wrap {
+    position: fixed; bottom: 20px; left: 20px;
+    display: flex; flex-direction: column;
+    align-items: center; gap: 6px;
+  }
+  #qr-wrap canvas, #qr-wrap img {
+    border-radius: 8px; border: 2px solid rgba(81,36,122,0.5);
+  }
+  .qr-label {
+    font-size: 11px; color: rgba(255,255,255,0.2);
+    letter-spacing: 2px; text-transform: uppercase;
+  }
+
+  @keyframes scaleIn { 0% { opacity:0; transform:scale(0.8); } 100% { opacity:1; transform:scale(1); } }
+  @keyframes slideDown { 0% { opacity:0; transform:translateY(-30px); } 100% { opacity:1; transform:translateY(0); } }
+  @keyframes fadeIn { 0% { opacity:0; } 100% { opacity:1; } }
+  @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.5; } }
+
+  @media (max-width: 768px) {
+    body { overflow: auto; height: auto; }
+    #app { padding: 20px; min-height: 100vh; height: auto; }
+    .mega { font-size: 32px; }
+    .mega-scenario { font-size: 22px; }
+    .instructions { font-size: 20px; }
+    .label { font-size: 14px; letter-spacing: 4px; }
+    .split-layout { flex-direction: column; gap: 20px; }
+    .split-image { flex: none; width: 100%; height: 220px; }
+    .hero-image { max-height: 200px; }
+    .nav-btn { display: none; }
+    .stage-indicator { font-size: 12px; top: 12px; left: 16px; }
+    #qr-wrap { display: none; }
+    .hint { display: none; }
+  }
+
+  @media print {
+    body { background: #fff; color: #000; overflow: visible; height: auto; }
+    .nav-btn, #qr-wrap, .hint, .stage-indicator, .phase-bar { display: none; }
+    #app { height: auto; page-break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script>
+// ── DATA ──
+var TITLE = {{ page.activity_title | tojson }};
+var STAGES = {{ stages_json | tojson }};
+var TOTAL = STAGES.length;
+
+// ── STATE ──
+var state = { screen: "TITLE", stageIdx: 0 };
+
+// ── ESCAPING ──
+function esc(str) {
+  if (!str) return "";
+  var d = document.createElement("div");
+  d.textContent = str;
+  return d.innerHTML;
+}
+function nl2br(str) {
+  return esc(str).replace(/\n/g, "<br>");
+}
+
+// ── TRANSITIONS ──
+function transitionTo(next, setup) {
+  var app = document.getElementById("app");
+  app.style.opacity = "0";
+  setTimeout(function() {
+    if (setup) setup();
+    state.screen = next;
+    render();
+    app.style.opacity = "1";
+  }, 400);
+}
+
+function advance() {
+  if (state.screen === "TITLE") {
+    transitionTo("STAGE", function() { state.stageIdx = 0; });
+  } else if (state.screen === "STAGE") {
+    if (state.stageIdx < TOTAL - 1) {
+      transitionTo("STAGE", function() { state.stageIdx++; });
+    } else {
+      transitionTo("END");
+    }
+  }
+}
+
+// ── KEYBOARD ──
+document.addEventListener("keydown", function(e) {
+  if (e.code === "Space" || e.code === "ArrowRight") {
+    e.preventDefault();
+    advance();
+  }
+  if (e.code === "ArrowLeft") {
+    e.preventDefault();
+    if (state.screen === "STAGE" && state.stageIdx > 0) {
+      transitionTo("STAGE", function() { state.stageIdx--; });
+    }
+  }
+});
+
+// ── RENDER HELPERS ──
+function navBtn(label) {
+  return '<button class="nav-btn" onclick="advance()">' + label + '</button>';
+}
+
+function phasePips() {
+  var h = '<div class="phase-bar">';
+  for (var i = 0; i < TOTAL; i++) {
+    h += '<div class="phase-pip ' + (i <= state.stageIdx ? 'active' : '') + '"></div>';
+  }
+  h += '</div>';
+  return h;
+}
+
+function stageIndicator() {
+  return '<div class="stage-indicator">' + (state.stageIdx + 1) + ' OF ' + TOTAL + '</div>';
+}
+
+function imgTag(b64) {
+  return '<img src="data:image/jpeg;base64,' + b64 + '" alt="">';
+}
+
+// ── RENDER ──
+function render() {
+  var app = document.getElementById("app");
+  var h = "";
+
+  if (state.screen === "TITLE") {
+    var firstImg = STAGES.length > 0 ? STAGES[0].image_data : "";
+    if (firstImg) {
+      h += '<div class="hero-image" style="animation:fadeIn 0.8s ease-out">' + imgTag(firstImg) + '</div>';
+    }
+    h += '<div class="label" style="letter-spacing:8px;animation:slideDown 0.6s ease-out">ACTIVITY ' + {{ activity_num }} + '</div>';
+    h += '<div style="height:20px"></div>';
+    h += '<div class="mega" style="animation:scaleIn 0.8s ease-out 0.2s both">' + esc(TITLE) + '</div>';
+    h += '<div class="divider" style="animation:fadeIn 1s ease-out 0.5s both"></div>';
+    h += '<div class="hint">CLICK OR PRESS SPACE TO BEGIN</div>';
+    app.onclick = advance;
+
+  } else if (state.screen === "STAGE") {
+    app.onclick = null;
+    var s = STAGES[state.stageIdx];
+    var isLast = state.stageIdx === TOTAL - 1;
+    var nextLabel = isLast ? "FINISH →" : "NEXT →";
+    var isScenario = s.layout === "scenario";
+    var textClass = isScenario ? "mega-scenario" : "mega";
+    var hasImage = s.image_data && s.image_data.length > 0;
+
+    h += stageIndicator();
+    if (TOTAL > 1) h += phasePips();
+
+    if (hasImage) {
+      // Side-by-side layout: image on right, text on left
+      h += '<div class="split-layout" style="animation:fadeIn 0.5s ease-out">';
+      h += '<div class="split-text">';
+      h += '<div class="label" style="animation:slideDown 0.4s ease-out">' + esc(s.label) + '</div>';
+      h += '<div style="height:12px"></div>';
+      h += '<div class="' + textClass + '">' + nl2br(s.main_text) + '</div>';
+      if (s.instructions) {
+        h += '<div class="divider"></div>';
+        h += '<div class="instructions">' + nl2br(s.instructions) + '</div>';
+      }
+      h += '</div>';
+      h += '<div class="split-image">' + imgTag(s.image_data) + '</div>';
+      h += '</div>';
+    } else {
+      // Centered layout: text only
+      h += '<div class="label" style="animation:slideDown 0.4s ease-out">' + esc(s.label) + '</div>';
+      h += '<div style="height:12px"></div>';
+      h += '<div class="' + textClass + '" style="animation:fadeIn 0.6s ease-out 0.15s both">' + nl2br(s.main_text) + '</div>';
+      if (s.instructions) {
+        h += '<div class="divider" style="animation:fadeIn 0.8s ease-out 0.3s both"></div>';
+        h += '<div class="instructions" style="animation:fadeIn 0.8s ease-out 0.3s both">' + nl2br(s.instructions) + '</div>';
+      }
+    }
+
+    h += navBtn(nextLabel);
+
+  } else if (state.screen === "END") {
+    app.onclick = null;
+    h += '<div class="label" style="letter-spacing:8px;animation:pulse 2s ease-in-out infinite">' + esc(TITLE) + '</div>';
+    h += '<div style="height:16px"></div>';
+    h += '<div class="mega">DONE</div>';
+    h += '<div class="divider"></div>';
+  }
+
+  app.innerHTML = h;
+}
+
+// ── QR CODE ──
+if (window.location.protocol !== "file:") {
+  var qrWrap = document.createElement("div");
+  qrWrap.id = "qr-wrap";
+  qrWrap.innerHTML = '<div id="qr-target"></div><div class="qr-label">scan to follow along</div>';
+  document.body.appendChild(qrWrap);
+  var qrScript = document.createElement("script");
+  qrScript.src = "https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js";
+  qrScript.onload = function() {
+    try {
+      new QRCode(document.getElementById("qr-target"), {
+        text: window.location.href,
+        width: 96, height: 96,
+        colorDark: "#51247A", colorLight: "#000000",
+      });
+    } catch(e) {}
+  };
+  document.head.appendChild(qrScript);
+}
+
+// ── INIT ──
+render();
+</script>
+</body>
+</html>

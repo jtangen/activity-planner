@@ -1,0 +1,201 @@
+# Activity Planner — LLM Context
+
+> This file provides structured context for LLMs working with this codebase.
+
+## What This Is
+
+A multi-agent AI system that generates university classroom activities from course readings. It runs a 7-phase pipeline where 5 specialised AI agents independently propose, critique, revise, and select in-class activities, then produces an instructor run sheet and interactive student-facing presentation pages.
+
+The app is a local Flask web server with SSE streaming. It uses the Claude CLI for all reasoning (structured JSON output via Pydantic schemas) and Google Gemini for image generation on presentation pages.
+
+**Target user**: University instructor running a flipped classroom with ~150 students at tables of 8.
+
+**Key constraint**: All activities must require ZERO materials (no handouts, no props) and be explainable in under 60 seconds.
+
+## Key Architecture
+
+### Pipeline (7 phases, orchestrated in `pipeline.py`)
+
+1. **Content Analysis** — Analyses the uploaded reading. Outputs `ReadingAnalysis` with key concepts, a `do_not_replicate` list (examples from the reading that activities must NOT reuse), and discussion provocations.
+
+2. **Independent Proposals** — 5 agents run in parallel (ThreadPoolExecutor, max_workers=5). Each produces 2 activities. Output: 10 `ActivityProposal` objects.
+
+3. **Cross-Critique** — 5 agents run in parallel. Each rates all OTHER agents' proposals 1–10 with severity-tagged critiques. A cumulative scoreboard tracks mean ratings. Output: `AgentCritique` per agent.
+
+4. **Revision** — Top 4 proposals (by mean rating, with optional priority weighting) are revised in parallel (max_workers=4) based on critique feedback. Output: `RevisedActivity` per proposal.
+
+5. **Final Selection** — Single Claude call selects the best complementary pair, optimising for structural contrast, concept coverage, and quality. Output: `ActivityPair`.
+
+6. **Run Sheet** — Single Claude call formats the selected pair as a lean instructor run sheet. Output: `RunSheet` (rendered to HTML via `runsheet.html.j2`).
+
+7. **Presentation Pages** — 2 parallel calls (one per activity). Claude generates stage-by-stage activity controller content, then Gemini generates images for stages that have an `image_prompt`. Images are converted to base64 JPEG and embedded inline. Output: `PresentationPage` per activity (rendered to HTML via `presentation.html.j2`).
+
+### LLM Integration
+
+- **Claude**: Called via CLI subprocess (`claude -p - --output-format text --no-session-persistence`). Every call injects a Pydantic JSON schema and parses the response. See `llm.py`.
+- **Gemini**: Called via `google-genai` SDK for text-to-image generation. PNG output converted to JPEG at quality 80. Parallel generation across stages (max_workers=4). See `image_gen.py`.
+
+### Web Architecture
+
+- **Backend**: Flask with SSE streaming (`/stream/<job_id>`). Pipeline runs in a background thread, emitting `PipelineEvent` objects to a queue. Events are replayed for late-connecting clients.
+- **Frontend**: Vanilla JavaScript, no frameworks. 3-screen SPA (upload → debate → result). SSE `EventSource` renders events in real time.
+- **Job tracking**: In-memory `dict[str, Job]` keyed by 8-char UUID prefix.
+
+## File Structure
+
+```
+src/actplan/
+├── __main__.py           # Entry point: starts Flask on :5050, opens browser
+├── server.py             # Flask routes + SSE streaming + Job dataclass
+│                           Routes: / /upload /stream/<id> /runsheet/<id>
+│                                   /download/<id> /presentation/<id>/<n>
+│                                   /download/presentation/<id>/<n> /download/all/<id>
+├── pipeline.py           # 7-phase orchestrator, ThreadPoolExecutor parallelism
+│                           Main fn: run_pipeline() → (RunSheet, debate_log, presentations)
+├── agents.py             # 5 AgentPersona definitions + 7 prompt builder functions
+│                           SHARED_CONTEXT: 61 lines of pedagogical foundation
+│                           build_*_prompt() for each phase
+├── models.py             # Pydantic models for all 7 phases + PipelineEvent dataclass
+│                           Key: ReadingAnalysis, ActivityProposal, AgentCritique,
+│                                RevisedActivity, ActivityPair, RunSheet,
+│                                PresentationStage, PresentationPage
+├── llm.py                # claude_cli_structured(): Claude CLI → Pydantic model
+│                           Handles markdown fences, JSON extraction fallback
+├── image_gen.py           # generate_image(): Gemini text-to-image → base64 JPEG
+│                           generate_images_for_stages(): parallel gen for stage list
+├── pdf.py                # extract_text(): PDF/TXT/MD → plain text (via PyMuPDF)
+├── runsheet.py           # render_runsheet(): RunSheet model → HTML string
+├── presentation.py       # render_presentation(): PresentationPage model → HTML string
+├── templates/
+│   ├── index.html        # 3-screen web app (upload, debate feed, result viewer)
+│   ├── runsheet.html.j2  # Instructor run sheet (print-optimised, embedded debate log)
+│   └── presentation.html.j2  # Student presentation (dark theme, stage nav, images, QR)
+└── static/
+    ├── app.js            # SSE event handling, screen transitions, UI state
+    └── style.css         # Full styling (debate cards, scoreboard, animations)
+```
+
+## Tech Details
+
+### Data Flow
+
+```
+Reading text (str)
+  → claude_cli_structured() → ReadingAnalysis
+  → build_proposal_prompt() × 5 agents → claude_cli_structured() × 5 → AgentProposals × 5
+  → build_critique_prompt() × 5 agents → claude_cli_structured() × 5 → AgentCritique × 5
+  → build_revision_prompt() × 4 top → claude_cli_structured() × 4 → RevisionResult × 4
+  → build_selection_prompt() → claude_cli_structured() → ActivityPair
+  → build_runsheet_prompt() → claude_cli_structured() → RunSheet → render_runsheet() → HTML
+  → build_presentation_prompt() × 2 → claude_cli_structured() × 2 → PresentationResult × 2
+     → generate_images_for_stages() → PresentationPage × 2 → render_presentation() → HTML
+```
+
+### SSE Event Types
+
+| Event | Phase | Data |
+|-------|-------|------|
+| `phase_start` | 1-7 | `{phase, name, description}` |
+| `analysis_complete` | 1 | `{title, core_themes, concepts, do_not_replicate, provocations}` |
+| `agent_start` | 2-3 | `{agent, icon, color}` |
+| `agent_proposal` | 2 | `{agent, proposals: [{title, brief, cross_table, energy, cognitive_mode, hook}]}` |
+| `agent_critique` | 3 | `{agent, ratings, top_pick, rationale, key_concerns, strengths}` |
+| `scoreboard_update` | 3 | `{rankings: [{title, mean_rating, num_critics}]}` |
+| `agent_revision` | 4 | `{original_title, revised_title, changes}` |
+| `selection` | 5 | `{activity_1, activity_2, rationale, contrast, coherence}` |
+| `runsheet_ready` | 6 | `{elapsed_seconds}` |
+| `presentation_ready` | 7 | `{activity_num, activity_title, num_stages, stage_labels}` |
+| `presentation_skipped` | 7 | `{activity_num, activity_title}` |
+| `done` | 7 | `{elapsed_seconds, runsheet, has_presentations}` |
+| `error` | any | `{error}` |
+
+### The 5 Agent Personas
+
+Each agent has a `system_prompt` (~200 words) defining their specialist lens:
+
+1. **Content Architect** (📖 blue, dimension: `content`) — Ensures novel scenarios that test transfer, not recognition. Flags any reuse of reading examples as serious flaw.
+2. **Social Dynamics Engineer** (👥 purple, dimension: `social`) — Designs explicit group structures, role assignments, turn-taking. Draws on Cohen & Lotan's Complex Instruction and POGIL.
+3. **Cognitive Scientist** (🧠 green, dimension: `cognitive`) — Applies ICAP framework (pushes for Interactive/Constructive over Active). Embeds retrieval practice and productive failure.
+4. **Engagement Designer** (✨ amber, dimension: `engagement`) — Tests "would students voluntarily do this?" Hooks must be warm and curious, not edgy. Room should be loud.
+5. **Practical Auditor** (📋 red, dimension: `practical`) — Hard rules: zero materials, zero prep, 2 moving parts max, 60-second setup. Kills complexity ruthlessly.
+
+### SHARED_CONTEXT (injected into every prompt)
+
+61 lines covering: classroom setup (150 students, tables of 8, flipped model), 20 years of teaching insights (dinner-party energy, cross-table interaction, two moving parts max), and research foundations (ICAP, retrieval practice, productive failure, peer instruction, SCALE-UP, POGIL, self-determination theory, flow, psychological safety).
+
+### Presentation Page Design
+
+- **Theme**: UQ brand colours — purple (#51247A), light purple (#962A8B), gold (#BB9D65/#FBB800), black background
+- **Layout**: Full-viewport, dark theme, stage-by-stage navigation via keyboard/click
+- **Images**: Generated by Gemini, displayed as prominent elements (side-by-side with text or hero above title), not as backgrounds
+- **Instructions**: Displayed in yellow (#FBB800) for high visibility — must be plain language understandable by second-year undergrads
+- **QR code**: Bottom-left corner, generated client-side via qrcodejs CDN
+- **Stages**: Each stage has `label`, `main_text`, `instructions`, `layout`, `image_prompt`, `image_data`
+
+### Priority Dimension Weighting
+
+When the user selects a non-balanced priority dimension:
+1. In Phase 2: The matching agent's prompt gets an "extra weight" augmentation
+2. In Phase 4: The matching agent's ratings receive 0.5x bonus weight in scoring
+
+### Key Design Decisions
+
+- **Claude CLI, not SDK**: Uses the `claude` command-line tool via subprocess, not the Anthropic Python SDK. This lets the app use a Claude subscription (Claude Max) rather than API credits.
+- **Structured output via schema injection**: Every Claude call appends a Pydantic JSON schema to the prompt with "RESPOND WITH ONLY VALID JSON matching this schema". Fallback regex extraction if direct parse fails.
+- **Base64 image embedding**: Gemini-generated images are converted from PNG to JPEG (quality 80, ~25x size reduction) and embedded as base64 data URIs. This keeps HTML files self-contained and offline-capable.
+- **Event replay buffer**: SSE events are stored in a list on the Job object, so clients connecting mid-pipeline see all prior events.
+- **No database**: All state is in-memory (dict of Jobs). The app is designed for single-user local use.
+
+## FAQs
+
+### How does this use Claude?
+
+Via the Claude CLI tool (`claude -p -`), not the Anthropic API SDK. This means it uses your Claude subscription (e.g., Claude Max plan) rather than consuming API credits. The CLI must be installed and authenticated before running.
+
+### How many Claude calls does a single generation make?
+
+Approximately 16: 1 (analysis) + 5 (proposals) + 5 (critiques) + 4 (revisions) + 1 (selection) + 1 (run sheet) + 2 (presentations) = 19 calls. Many run in parallel.
+
+### What if Gemini image generation fails?
+
+The presentation page renders fine without images — stages just show text. Image generation failures are silently caught. The `image_data` field stays empty and the template detects this.
+
+### Can I use a different LLM?
+
+Modify `llm.py`. The `claude_cli_structured()` function is the only interface to the LLM. Replace the subprocess call with any LLM that can produce JSON matching a Pydantic schema.
+
+### What's the "do not replicate" list?
+
+Phase 1 extracts every specific example, experiment, or scenario from the reading. Activities must target the same *concepts* but through *novel* scenarios — because students already know the textbook examples. This list is checked during critique (Phase 3); reusing a reading example is flagged as a serious flaw.
+
+### Why five agents instead of one?
+
+Single-prompt generation produces mediocre activities that satisfy no one. The multi-agent approach forces genuine trade-offs: the Engagement Designer's favourite might get killed by the Practical Auditor for requiring too much setup. Only activities that survive scrutiny from all five perspectives make the final cut.
+
+### How does the priority dimension work?
+
+The user can select one dimension (content, social, cognitive, engagement, practical) to emphasise. This gives the matching agent's perspective extra weight in two ways: (1) their prompt gets an augmentation asking them to be "especially thorough and ambitious", and (2) their ratings receive 1.5x weight during the scoring phase.
+
+### What does the debate log contain?
+
+The full JSON trace of every decision: all 10 proposals, all critiques with ratings and severity levels, cumulative scores, all revisions with documented changes, and the final selection rationale. It's embedded as a collapsible section in the run sheet HTML.
+
+### How are presentation pages structured?
+
+Each presentation is a self-contained HTML file with inline CSS/JS. It uses a state machine (TITLE → STAGE × N → END) with fade transitions. The instructor advances stages with click, spacebar, or arrow keys. Each stage can have: a label, main text, instructions (shown in yellow), and an optional AI-generated image displayed prominently alongside the text.
+
+### What's SHARED_CONTEXT?
+
+A 61-line block of pedagogical context injected into every prompt. It describes the classroom setup (150 students, tables of 8, flipped model), the instructor's 20 years of insights (dinner-party energy, zero materials, two moving parts max), and the research foundation (ICAP, retrieval practice, productive failure, etc.). This ensures all agents share the same understanding of what works.
+
+### Can I modify the agent prompts?
+
+Yes — all prompts are in `agents.py`. Each agent's `system_prompt` defines their personality. The `build_*_prompt()` functions construct the full prompt for each phase. `SHARED_CONTEXT` is the common context block.
+
+### What file formats are supported for readings?
+
+PDF (via PyMuPDF), plain text (.txt), and Markdown (.md, .markdown, .text). Max file size: 50 MB.
+
+### How long does generation take?
+
+Typically 3–5 minutes. The parallel phases (2, 3, 4, 7) run agent calls concurrently, and image generation in Phase 7 runs up to 4 Gemini calls in parallel.

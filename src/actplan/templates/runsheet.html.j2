@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ rs.week_title }} — Run Sheet</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.5;
+    color: #1a1a1a;
+    background: #fff;
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 1.5rem 1.25rem;
+    font-size: 0.92rem;
+  }
+
+  h1 { font-size: 1.4rem; margin-bottom: 0.3rem; }
+  h2 { font-size: 1.15rem; margin: 1.25rem 0 0.4rem; border-bottom: 2px solid #e5e7eb; padding-bottom: 0.25rem; }
+
+  .summary {
+    color: #4b5563;
+    font-size: 0.88rem;
+    margin-bottom: 1.25rem;
+    line-height: 1.5;
+  }
+
+  .activity { margin: 1rem 0; }
+
+  .hook {
+    background: #fffbeb;
+    border-left: 4px solid #d97706;
+    padding: 0.6rem 1rem;
+    margin: 0.5rem 0;
+    font-style: italic;
+    font-size: 0.95rem;
+    line-height: 1.4;
+  }
+
+  .structure {
+    margin: 0.4rem 0;
+    font-size: 0.88rem;
+  }
+  .structure strong { color: #374151; }
+
+  .timing {
+    margin: 0.4rem 0;
+    font-size: 0.88rem;
+    color: #374151;
+    white-space: pre-line;
+  }
+
+  .screen-cues {
+    margin: 0.4rem 0;
+    font-size: 0.85rem;
+    color: #4338ca;
+    background: #eef2ff;
+    border-left: 3px solid #6366f1;
+    padding: 0.3rem 0.7rem;
+  }
+
+  .concepts {
+    margin: 0.4rem 0;
+    font-size: 0.85rem;
+    color: #6b7280;
+  }
+
+  .contingency {
+    margin: 0.3rem 0;
+    font-size: 0.82rem;
+    color: #6b7280;
+    font-style: italic;
+  }
+
+  .duration {
+    display: inline-block;
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: #dbeafe;
+    color: #1e40af;
+    margin-left: 0.5rem;
+    vertical-align: middle;
+  }
+
+  .break-marker {
+    text-align: center;
+    padding: 0.6rem 0;
+    color: #9ca3af;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    border-top: 1px dashed #d1d5db;
+    border-bottom: 1px dashed #d1d5db;
+    margin: 1rem 0;
+  }
+
+  .footer {
+    margin-top: 1.25rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid #e5e7eb;
+    font-size: 0.85rem;
+    color: #4b5563;
+  }
+  .footer p { margin-bottom: 0.3rem; }
+
+  .save-btn {
+    display: inline-block;
+    margin-top: 1rem;
+    padding: 0.5rem 1.2rem;
+    background: #2563eb;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    font-size: 0.85rem;
+    cursor: pointer;
+  }
+  .save-btn:hover { background: #1d4ed8; }
+
+  @media (max-width: 600px) {
+    body { padding: 1rem 0.75rem; }
+    h1 { font-size: 1.2rem; }
+  }
+
+  /* Debate log */
+  .debate-log { margin-top: 2rem; }
+  .debate-log summary {
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.95rem;
+    color: #374151;
+    padding: 0.6rem 0;
+    border-top: 2px solid #e5e7eb;
+  }
+  .debate-log .dl-section { margin: 1rem 0 1.5rem; }
+  .debate-log h3 { font-size: 0.95rem; color: #374151; margin-bottom: 0.4rem; }
+  .debate-log h4 { font-size: 0.88rem; color: #4b5563; margin: 0.75rem 0 0.25rem; }
+  .dl-card {
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 0.6rem 0.85rem;
+    margin-bottom: 0.5rem;
+    font-size: 0.85rem;
+  }
+  .dl-card-head {
+    font-weight: 600;
+    margin-bottom: 0.2rem;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .dl-rating {
+    display: inline-block;
+    padding: 0.05rem 0.4rem;
+    border-radius: 4px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #fff;
+  }
+  .dl-rating-high { background: #059669; }
+  .dl-rating-mid { background: #d97706; }
+  .dl-rating-low { background: #dc2626; }
+  .dl-concern { color: #991b1b; font-size: 0.82rem; margin-left: 1rem; }
+  .dl-change { color: #065f46; font-size: 0.82rem; }
+  .dl-scores {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 0.5rem 0;
+  }
+  .dl-score-badge {
+    padding: 0.15rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: #f3f4f6;
+    color: #374151;
+  }
+  .dl-score-badge.top { background: #dcfce7; color: #065f46; }
+  .dl-score-badge.low { background: #fef2f2; color: #991b1b; }
+
+  @media print {
+    body { max-width: none; padding: 0.5cm; font-size: 10pt; }
+    .save-btn { display: none; }
+    .debate-log { display: none; }
+    .activity { page-break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<h1>{{ rs.week_title }}</h1>
+<p class="summary">{{ rs.content_summary }}</p>
+
+{% macro render_activity(act, num) %}
+<section class="activity">
+  <h2>Activity {{ num }}: {{ act.title }} <span class="duration">{{ act.duration_minutes }} min</span></h2>
+
+  <div class="hook">{{ act.hook }}</div>
+
+  <p class="structure"><strong>Structure:</strong> {{ act.social_structure }}</p>
+
+  <div class="timing">{{ act.timing_sketch }}</div>
+
+  {% if act.screen_cues and act.screen_cues not in ["", "No screen needed.", "No screen needed"] %}
+  <p class="screen-cues"><strong>Screen:</strong> {{ act.screen_cues }}</p>
+  {% endif %}
+
+  <p class="concepts"><strong>Targets:</strong> {{ act.key_concepts | join(", ") }}</p>
+
+  {% if act.contingency_notes and act.contingency_notes != "Standard facilitation." %}
+  <p class="contingency">{{ act.contingency_notes }}</p>
+  {% endif %}
+</section>
+{% endmacro %}
+
+{{ render_activity(rs.activity_1, 1) }}
+
+<div class="break-marker">Break</div>
+
+{{ render_activity(rs.activity_2, 2) }}
+
+<div class="footer">
+  <p><strong>Pairing:</strong> {{ rs.pairing_rationale }}</p>
+  <p><strong>Contrast:</strong> {{ rs.contrast_note }}</p>
+  <p><strong>Coherence:</strong> {{ rs.coherence_note }}</p>
+</div>
+
+{% if debate %}
+<details class="debate-log">
+<summary>Agent Debate Log ({{ debate.elapsed_seconds }}s)</summary>
+
+<div class="dl-section">
+  <h3>Reading Analysis</h3>
+  <p style="font-size:0.88rem"><strong>{{ debate.analysis.title }}</strong></p>
+  <p style="font-size:0.85rem;color:#4b5563">{{ debate.analysis.core_themes | join(" · ") }}</p>
+  {% for c in debate.analysis.key_concepts %}
+  <div class="dl-card">
+    <div class="dl-card-head">{{ c.name }}</div>
+    <p>{{ c.description }}</p>
+    {% if c.misconceptions %}<p style="color:#6b7280;font-size:0.82rem">Misconceptions: {{ c.misconceptions | join("; ") }}</p>{% endif %}
+  </div>
+  {% endfor %}
+  {% if debate.analysis.do_not_replicate %}
+  <h4>Do Not Replicate (examples from the reading)</h4>
+  {% for e in debate.analysis.do_not_replicate %}
+  <div class="dl-card" style="border-left:3px solid #dc2626">
+    <div class="dl-card-head">{{ e.concept }}: {{ e.example }}</div>
+    <p style="font-size:0.82rem;color:#6b7280">{{ e.why_avoid }}</p>
+  </div>
+  {% endfor %}
+  {% endif %}
+</div>
+
+<div class="dl-section">
+  <h3>Proposals ({{ debate.proposals | length }} activities from 5 agents)</h3>
+  {% for p in debate.proposals %}
+  <div class="dl-card">
+    <div class="dl-card-head">{{ p.agent_name }}: {{ p.activity_title }}</div>
+    <p>{{ p.brief_description }}</p>
+    <p style="font-style:italic;color:#92400e;font-size:0.82rem">"{{ p.hook }}"</p>
+    <p style="font-size:0.82rem;color:#6b7280">{{ p.energy_level }} energy · {{ p.cognitive_mode }}{% if p.cross_table %} · cross-table{% endif %}</p>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="dl-section">
+  <h3>Final Scores</h3>
+  <div class="dl-scores">
+    {% for title, info in debate.cumulative_ratings.items() | sort(attribute='1.mean', reverse=true) %}
+    <span class="dl-score-badge {% if info.mean >= 7 %}top{% elif info.mean < 5 %}low{% endif %}">{{ title }}: {{ info.mean }}</span>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="dl-section">
+  <h3>Critiques</h3>
+  {% for c in debate.critiques %}
+  <div class="dl-card">
+    <div class="dl-card-head">{{ c.critic_agent }}</div>
+    <p style="font-size:0.82rem">Top pick: <strong>{{ c.top_pick }}</strong> — {{ c.rationale }}</p>
+    {% for title, rating in c.ratings.items() %}
+    <p style="font-size:0.82rem">
+      <span class="dl-rating {% if rating >= 7 %}dl-rating-high{% elif rating >= 5 %}dl-rating-mid{% else %}dl-rating-low{% endif %}">{{ rating }}</span>
+      {{ title }}
+      {% for cp in c.critiques if cp.target_activity == title and cp.severity in ['serious', 'moderate'] %}
+      <span class="dl-concern">{{ cp.severity }}: {{ cp.concern }}</span>
+      {% endfor %}
+    </p>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</div>
+
+<div class="dl-section">
+  <h3>Revisions</h3>
+  {% for r in debate.revisions %}
+  <div class="dl-card">
+    <div class="dl-card-head">{{ r.original_title }}{% if r.original_title != r.revised_title %} → {{ r.revised_title }}{% endif %}</div>
+    {% for ch in r.changes_made %}
+    <p class="dl-change">→ {{ ch }}</p>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</div>
+
+<div class="dl-section">
+  <h3>Selection</h3>
+  <div class="dl-card">
+    <p><strong>{{ debate.selection.activity_1_title }}</strong> + <strong>{{ debate.selection.activity_2_title }}</strong></p>
+    <p style="font-size:0.85rem">{{ debate.selection.pairing_rationale }}</p>
+    <p style="font-size:0.82rem;color:#6b7280">Contrast: {{ debate.selection.contrast }}</p>
+  </div>
+</div>
+
+</details>
+{% endif %}
+
+<script>
+if (window.location.protocol === 'file:' || !window.location.pathname.includes('/runsheet/')) {
+  const btn = document.createElement('button');
+  btn.className = 'save-btn';
+  btn.textContent = 'Save This Page';
+  btn.onclick = function() {
+    const clone = document.documentElement.cloneNode(true);
+    const s = clone.querySelector('.save-btn');
+    if (s) s.remove();
+    const blob = new Blob(['<!DOCTYPE html>\n' + clone.outerHTML], {type: 'text/html'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = document.title.replace(/[^a-z0-9]/gi, '-').toLowerCase() + '.html';
+    a.click();
+  };
+  document.body.appendChild(btn);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+[project]
+name = "actplan"
+version = "0.1.0"
+description = "Multi-agent activity planner for in-class sessions"
+requires-python = ">=3.11"
+dependencies = [
+    "flask>=2.3",
+    "google-genai>=1.0",
+    "jinja2>=3.1",
+    "pillow>=10.0",
+    "pydantic>=2.0",
+    "pymupdf>=1.24",
+]
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[project.scripts]
+actplan = "actplan.__main__:main"

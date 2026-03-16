@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Activity Planner</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<!-- STATE 1: Upload -->
+<div id="upload-screen" class="screen active">
+  <div class="upload-container">
+    <h1>Activity Planner</h1>
+    <p class="subtitle">Drop a reading, watch the agents debate, get a run sheet.</p>
+
+    <div id="drop-zone" class="drop-zone">
+      <div class="drop-zone-content">
+        <div class="drop-icon">📄</div>
+        <p class="drop-text">Drop your reading here</p>
+        <p class="drop-hint">PDF, TXT, or Markdown</p>
+      </div>
+      <input type="file" id="file-input" accept=".pdf,.txt,.md,.markdown,.text" hidden>
+    </div>
+
+    <div id="file-name" class="file-name" hidden></div>
+
+    <details class="options-panel">
+      <summary>Options</summary>
+
+      <div class="option-group">
+        <label for="past-weeks">Notes from past weeks</label>
+        <textarea id="past-weeks" rows="4" placeholder="e.g., 'The debate worked brilliantly last week. Gallery walks have been falling flat. Students loved the speed-dating format in Week 3.'"></textarea>
+        <p class="option-hint">Freeform notes injected into every agent's context. Saved between sessions.</p>
+      </div>
+
+      <div class="option-group">
+        <label>Dimension priority</label>
+        <div class="radio-group">
+          <label class="radio-label"><input type="radio" name="priority" value="balanced" checked> <span class="radio-badge" style="--c:#6b7280">⚖️ Balanced</span></label>
+          <label class="radio-label"><input type="radio" name="priority" value="content"> <span class="radio-badge" style="--c:#2563eb">📖 Content Depth</span></label>
+          <label class="radio-label"><input type="radio" name="priority" value="social"> <span class="radio-badge" style="--c:#7c3aed">👥 Social Dynamics</span></label>
+          <label class="radio-label"><input type="radio" name="priority" value="cognitive"> <span class="radio-badge" style="--c:#059669">🧠 Cognitive Rigour</span></label>
+          <label class="radio-label"><input type="radio" name="priority" value="engagement"> <span class="radio-badge" style="--c:#d97706">✨ Engagement</span></label>
+          <label class="radio-label"><input type="radio" name="priority" value="practical"> <span class="radio-badge" style="--c:#dc2626">📋 Practical</span></label>
+        </div>
+        <p class="option-hint">Give one agent's perspective extra weight this week.</p>
+      </div>
+    </details>
+
+    <button id="go-btn" class="go-btn" disabled>Generate Run Sheet</button>
+  </div>
+</div>
+
+<!-- STATE 2: Debate -->
+<div id="debate-screen" class="screen">
+  <header class="debate-header">
+    <div class="header-left">
+      <span class="pulse-dot"></span>
+      <span id="phase-label" class="phase-label">Starting...</span>
+    </div>
+    <div id="timer" class="timer">0:00</div>
+  </header>
+
+  <!-- Scoreboard (appears during Phase 3) -->
+  <div id="scoreboard" class="scoreboard" hidden>
+    <div class="scoreboard-title">Live Scores</div>
+    <div id="scoreboard-entries" class="scoreboard-entries"></div>
+  </div>
+
+  <div class="debate-layout">
+    <!-- Phase sidebar -->
+    <aside id="phase-sidebar" class="phase-sidebar">
+      <div class="phase-step" data-phase="1"><span class="step-num">1</span> Content Analysis</div>
+      <div class="phase-step" data-phase="2"><span class="step-num">2</span> Proposals</div>
+      <div class="phase-step" data-phase="3"><span class="step-num">3</span> Cross-Critique</div>
+      <div class="phase-step" data-phase="4"><span class="step-num">4</span> Revision</div>
+      <div class="phase-step" data-phase="5"><span class="step-num">5</span> Selection</div>
+      <div class="phase-step" data-phase="6"><span class="step-num">6</span> Run Sheet</div>
+      <div class="phase-step" data-phase="7"><span class="step-num">7</span> Presentations</div>
+    </aside>
+
+    <!-- Debate feed -->
+    <main id="debate-feed" class="debate-feed"></main>
+  </div>
+</div>
+
+<!-- STATE 3: Result -->
+<div id="result-screen" class="screen">
+  <div class="result-header">
+    <h2>Run Sheet Ready</h2>
+    <div class="result-actions">
+      <a id="download-btn" class="btn btn-primary" download>Download HTML</a>
+      <button id="print-btn" class="btn btn-secondary">Print</button>
+      <button id="restart-btn" class="btn btn-ghost">Start Over</button>
+    </div>
+    <div id="presentation-actions" class="presentation-actions" hidden>
+      <div id="pres-buttons"></div>
+    </div>
+  </div>
+  <iframe id="runsheet-frame" class="runsheet-frame"></iframe>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
